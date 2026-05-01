@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: hidden_life_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: hidden_life_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql
+    networks:
+      - hidden_life_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: hidden_life_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@hiddenlife.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - hidden_life_network
+
+  backend:
+    build: ../backend
+    container_name: hidden_life_backend
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: hidden_life_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+      JWT_SECRET: production_secret_key_change_this
+      JWT_EXPIRES_IN: 7d
+      FRONTEND_URL: http://localhost:5173
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - hidden_life_network
+
+  ml-service:
+    build: ../ml-service
+    container_name: hidden_life_ml
+    environment:
+      MODEL_PATH: /app/models/species_predictor.pkl
+    ports:
+      - "8000:8000"
+    networks:
+      - hidden_life_network
+
+volumes:
+  postgres_data:
+
+networks:
+  hidden_life_network:
+    driver: bridge
